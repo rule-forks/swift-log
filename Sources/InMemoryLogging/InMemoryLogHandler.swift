@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift Logging API open source project
 //
@@ -10,45 +10,24 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+internal import Lock
+internal import Log
 public import Logging
 
-/// A custom log handler which just collects logs into memory.
-/// You can then retrieve an array of those log entries.
-/// Example use cases include testing and buffering.
-///
-/// # Usage
-/// ```swift
-/// let logHandler = InMemoryLogHandler()
-/// let logger = Logger(
-///     label: "MyApp",
-///     factory: { _ in
-///       logHandler
-///     }
-/// )
-/// // Use logger to emit some logs
-/// someFunction(logger: logger)
-///
-/// // Retrieve what was logged
-/// let logEntries = logger.entries
-/// ```
-///
 public struct InMemoryLogHandler: LogHandler {
     public var metadata: Logger.Metadata = [:]
     public var metadataProvider: Logger.MetadataProvider?
     public var logLevel: Logger.Level = .info
     private let logStore: LogStore
 
-    /// A struct representing a log entry.
     public struct Entry: Sendable, Equatable {
-        /// The level we logged at.
         public var level: Logger.Level
-        /// The message which was logged.
         public var message: Logger.Message
-        /// The error which was logged.
-        public var error: (any Error)?
-        /// The metadata which was logged.
+        public var error: (any Swift.Error)?
         public var metadata: Logger.Metadata
 
         public init(level: Logger.Level, message: Logger.Message, metadata: Logger.Metadata) {
@@ -60,7 +39,7 @@ public struct InMemoryLogHandler: LogHandler {
         public init(
             level: Logger.Level,
             message: Logger.Message,
-            error: (any Error)?,
+            error: (any Swift.Error)?,
             metadata: Logger.Metadata
         ) {
             self.level = level
@@ -76,30 +55,22 @@ public struct InMemoryLogHandler: LogHandler {
                 && errorsEqual(lhs.error, rhs.error)
         }
 
-        private static func errorsEqual(_ lhs: (any Error)?, _ rhs: (any Error)?) -> Bool {
-            switch (lhs, rhs) {
-            case (nil, nil):
-                return true
-            case let (l?, r?):
-                return "\(l)" == "\(r)" && String(reflecting: type(of: l)) == String(reflecting: type(of: r))
-            default:
-                return false
-            }
+        private static func errorsEqual(_ lhs: (any Swift.Error)?, _ rhs: (any Swift.Error)?) -> Bool {
+            lhs.map(Log.Failure.init) == rhs.map(Log.Failure.init)
         }
     }
 
-    private final class LogStore: @unchecked Sendable {
-        private var _entries: [Entry] = []
-        private let lock = Lock()
+    private final class LogStore: Sendable {
+        private let _entries = Lock<[Entry]>([])
 
         fileprivate func append(
             level: Logger.Level,
             message: Logger.Message,
-            error: (any Error)?,
+            error: (any Swift.Error)?,
             metadata: Logger.Metadata
         ) {
-            self.lock.withLockVoid {
-                self._entries.append(
+            self._entries.withLock {
+                $0.append(
                     Entry(
                         level: level,
                         message: message,
@@ -111,13 +82,13 @@ public struct InMemoryLogHandler: LogHandler {
         }
 
         fileprivate func clear() {
-            self.lock.withLockVoid {
-                _entries.removeAll()
+            self._entries.withLock {
+                $0.removeAll()
             }
         }
 
         var entries: [Entry] {
-            self.lock.withLock { self._entries }
+            self._entries.withLock { $0 }
         }
     }
 
@@ -125,7 +96,6 @@ public struct InMemoryLogHandler: LogHandler {
         self.logStore = logStore
     }
 
-    /// Create a new ``InMemoryLogHandler``.
     public init() {
         self.init(logStore: .init())
     }
@@ -182,12 +152,10 @@ public struct InMemoryLogHandler: LogHandler {
         }
     }
 
-    /// All logs that have been collected.
     public var entries: [Entry] {
         self.logStore.entries
     }
 
-    /// Clear all entries.
     public func clear() {
         self.logStore.clear()
     }

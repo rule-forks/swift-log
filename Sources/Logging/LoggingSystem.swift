@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift Logging API open source project
 //
@@ -10,22 +10,45 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-/// The logging system is a global facility where you can configure the default logging backend implementation.
-///
-/// `LoggingSystem` is set up just once in a given program to set up the desired logging backend implementation.
-/// The default behavior, if you don't define otherwise, sets the ``LogHandler`` to use a ``StreamLogHandler`` that presents its output to `STDOUT`.
-///
-/// You can configure that handler to present the output to `STDERR` instead using the following code:
-///
-/// ```swift
-/// LoggingSystem.bootstrap(StreamLogHandler.standardError)
-/// ```
-///
-/// The default (``StreamLogHandler``) is intended to be a convenience.
-/// For production applications, implement the ``LogHandler`` protocol directly, or use a community-maintained backend.
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
+internal import Lock
+
 public enum LoggingSystem: Sendable {
+
+    #if DEBUG
+        private static let _warnOnceBox: WarnOnceBox = WarnOnceBox()
+    #endif
+
+    #if DEBUG
+        internal static func warnOnceLogHandlerNotSupportedMetadataProvider<Handler: LogHandler>(
+            _ type: Handler.Type
+        ) -> Bool {
+            self._warnOnceBox.warnOnceLogHandlerNotSupportedMetadataProvider(type: type)
+        }
+    #endif
+}
+
+#if DEBUG
+    private final class WarnOnceBox: Sendable {
+        private let warnOnceLogHandlerNotSupportedMetadataProviderPerType = Lock::Lock<Set<ObjectIdentifier>>([])
+    }
+
+    extension WarnOnceBox {
+
+        func warnOnceLogHandlerNotSupportedMetadataProvider<Handler: LogHandler>(type: Handler.Type) -> Bool {
+            self.warnOnceLogHandlerNotSupportedMetadataProviderPerType.withLock { types in
+                let id = ObjectIdentifier(type)
+                let (inserted, _) = types.insert(id)
+                return inserted
+            }
+        }
+    }
+#endif
+
+extension LoggingSystem {
     private static let _factory = FactoryBox(
         { label, _ in StreamLogHandler.standardError(label: label) },
         violationErrorMesage: "logging system can only be initialized once per process."
@@ -35,18 +58,6 @@ public enum LoggingSystem: Sendable {
         violationErrorMesage: "logging system can only be initialized once per process."
     )
 
-    #if DEBUG
-    private static let _warnOnceBox: WarnOnceBox = WarnOnceBox()
-    #endif
-
-    /// A one-time configuration function that globally selects the implementation for your desired logging backend.
-    ///
-    /// >  Warning:
-    /// > `bootstrap` can be called at maximum once in any given program, calling it more than once will
-    /// > lead to undefined behavior, most likely a crash.
-    ///
-    /// - parameters:
-    ///     - factory: A closure that provides a ``Logger`` label identifier and produces an instance of the ``LogHandler``.
     @preconcurrency
     public static func bootstrap(_ factory: @escaping @Sendable (String) -> any LogHandler) {
         self._factory.replace(
@@ -57,15 +68,6 @@ public enum LoggingSystem: Sendable {
         )
     }
 
-    /// A one-time configuration function that globally selects the implementation for your desired logging backend.
-    ///
-    /// >  Warning:
-    /// > `bootstrap` can be called at maximum once in any given program, calling it more than once will
-    /// > lead to undefined behavior, most likely a crash.
-    ///
-    /// - parameters:
-    ///     - metadataProvider: The `MetadataProvider` used to inject runtime-generated metadata from the execution context.
-    ///     - factory: A closure that provides a ``Logger`` label identifier and produces an instance of the ``LogHandler``.
     @preconcurrency
     public static func bootstrap(
         _ factory: @escaping @Sendable (String, Logger.MetadataProvider?) -> any LogHandler,
@@ -75,7 +77,6 @@ public enum LoggingSystem: Sendable {
         self._factory.replace(factory, validate: true)
     }
 
-    // for our testing we want to allow multiple bootstrapping
     internal static func bootstrapInternal(_ factory: @escaping @Sendable (String) -> any LogHandler) {
         self._metadataProviderFactory.replace(nil, validate: false)
         self._factory.replace(
@@ -86,7 +87,6 @@ public enum LoggingSystem: Sendable {
         )
     }
 
-    // for our testing we want to allow multiple bootstrapping
     internal static func bootstrapInternal(
         _ factory: @escaping @Sendable (String, Logger.MetadataProvider?) -> any LogHandler,
         metadataProvider: Logger.MetadataProvider?
@@ -101,61 +101,15 @@ public enum LoggingSystem: Sendable {
         }
     }
 
-    /// `true` once a user has explicitly called ``bootstrap(_:)`` or the metadata-provider
-    /// overload; `false` while the system is still using the default `StreamLogHandler`.
     internal static var isBootstrapped: Bool {
         self._factory.isInitialized
     }
 
-    /// System wide ``Logger/MetadataProvider`` that was configured during the logging system's `bootstrap`.
-    ///
-    /// When creating a ``Logger`` using the plain ``Logger/init(label:)`` initializer, this metadata provider
-    /// will be provided to it.
-    ///
-    /// When using custom log handler factories, make sure to provide the bootstrapped metadata provider to them,
-    /// or the metadata will not be filled in automatically using the provider on log-sites. While using a custom
-    /// factory to avoid using the bootstrapped metadata provider may sometimes be useful, usually it will lead to
-    /// un-expected behavior, so make sure to always propagate it to your handlers.
     public static var metadataProvider: Logger.MetadataProvider? {
         self._metadataProviderFactory.underlying
     }
 
-    #if DEBUG
-    /// Used to warn only once about a specific ``LogHandler`` type when it does not support ``Logger/MetadataProvider``,
-    /// but an attempt was made to set a metadata provider on such handler. In order to avoid flooding the system with
-    /// warnings such warning is only emitted in debug mode, and even then at-most once for a handler type.
-    internal static func warnOnceLogHandlerNotSupportedMetadataProvider<Handler: LogHandler>(
-        _ type: Handler.Type
-    ) -> Bool {
-        self._warnOnceBox.warnOnceLogHandlerNotSupportedMetadataProvider(type: type)
-    }
-    #endif
-
-    /// Protects an object such that it can only be accessed through a Reader-Writer lock.
-    final class RWLockedValueBox<Value: Sendable>: @unchecked Sendable {
-        private let lock = ReadWriteLock()
-        private var storage: Value
-
-        init(initialValue: Value) {
-            self.storage = initialValue
-        }
-
-        func withReadLock<Result>(_ operation: (Value) -> Result) -> Result {
-            self.lock.withReaderLock {
-                operation(self.storage)
-            }
-        }
-
-        func withWriteLock<Result>(_ operation: (inout Value) -> Result) -> Result {
-            self.lock.withWriterLock {
-                operation(&self.storage)
-            }
-        }
-    }
-
-    /// Protects an object by applying the constraints that it can only be accessed through a Reader-Writer lock
-    /// and can only be updated once from the initial value given.
-    private struct ReplaceOnceBox<BoxedType: Sendable> {
+    private struct ReplaceOnceBox<BoxedType: Sendable>: ~Copyable, Sendable {
         private struct ReplaceOnce: Sendable {
             private(set) var initialized = false
             private var _underlying: BoxedType
@@ -177,27 +131,24 @@ public enum LoggingSystem: Sendable {
             }
         }
 
-        private let storage: RWLockedValueBox<ReplaceOnce>
+        private let storage: Lock::Lock<ReplaceOnce>
 
         init(_ underlying: BoxedType, violationErrorMesage: String) {
-            self.storage = .init(
-                initialValue: ReplaceOnce(
-                    underlying: underlying,
-                    violationErrorMessage: violationErrorMesage
-                )
+            self.storage = Lock::Lock(
+                ReplaceOnce(underlying: underlying, violationErrorMessage: violationErrorMesage)
             )
         }
 
         func replace(_ newUnderlying: BoxedType, validate: Bool) {
-            self.storage.withWriteLock { $0.replaceUnderlying(newUnderlying, validate: validate) }
+            self.storage.withLock { $0.replaceUnderlying(newUnderlying, validate: validate) }
         }
 
         var underlying: BoxedType {
-            self.storage.withReadLock { $0.underlying }
+            self.storage.withLock { $0.underlying }
         }
 
         var isInitialized: Bool {
-            self.storage.withReadLock { $0.initialized }
+            self.storage.withLock { $0.initialized }
         }
     }
 
@@ -207,21 +158,3 @@ public enum LoggingSystem: Sendable {
 
     private typealias MetadataProviderBox = ReplaceOnceBox<Logger.MetadataProvider?>
 }
-
-// MARK: - Debug only warnings
-
-#if DEBUG
-/// Contains state to manage all kinds of "warn only once" warnings which the logging system may want to issue.
-private final class WarnOnceBox: @unchecked Sendable {
-    private let lock: Lock = Lock()
-    private var warnOnceLogHandlerNotSupportedMetadataProviderPerType = Set<ObjectIdentifier>()
-
-    func warnOnceLogHandlerNotSupportedMetadataProvider<Handler: LogHandler>(type: Handler.Type) -> Bool {
-        self.lock.withLock {
-            let id = ObjectIdentifier(type)
-            let (inserted, _) = warnOnceLogHandlerNotSupportedMetadataProviderPerType.insert(id)
-            return inserted  // warn about this handler type, it is the first time we encountered it
-        }
-    }
-}
-#endif

@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift Logging API open source project
 //
@@ -10,20 +10,18 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 
-/// A no-operation log handler, used when no logging is required
+// Changed by rule-forks from the original. The changes are in the history of this repository.
+
 public struct SwiftLogNoOpLogHandler: LogHandler {
-    /// Creates a no-op log handler.
     public init() {}
 
-    /// Creates a no-op log handler.
     public init(_: String) {}
+}
 
-    /// A proxy that discards every log event it receives.
-    ///
-    /// - parameters:
-    ///    - event: The log event to discard.
+extension SwiftLogNoOpLogHandler {
+
     @inlinable public func log(event: LogEvent) {}
 
     @available(*, deprecated, renamed: "log(event:)")
@@ -47,9 +45,6 @@ public struct SwiftLogNoOpLogHandler: LogHandler {
         line: UInt
     ) {}
 
-    /// Add, change, or remove a logging metadata item.
-    ///
-    /// > Note: Changing the logging metadata only affects the instance of the `Logger` where you change it.
     @inlinable public subscript(metadataKey _: String) -> Logger.Metadata.Value? {
         get {
             nil
@@ -57,7 +52,6 @@ public struct SwiftLogNoOpLogHandler: LogHandler {
         set {}
     }
 
-    /// Get or set the entire metadata storage as a dictionary.
     @inlinable public var metadata: Logger.Metadata {
         get {
             [:]
@@ -65,12 +59,6 @@ public struct SwiftLogNoOpLogHandler: LogHandler {
         set {}
     }
 
-    /// Get or set the log level configured for this `Logger`.
-    ///
-    /// > Note: Changing the log level threshold for a logger only affects the instance of the `Logger` where you change it.
-    /// > It is acceptable for logging backends to have some form of global log level override
-    /// > that affects multiple or even all loggers. This means a change in `logLevel` to one `Logger` might in
-    /// > certain cases have no effect.
     @inlinable public var logLevel: Logger.Level {
         get {
             .critical

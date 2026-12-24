@@ -1,74 +1,54 @@
-# SwiftLog
+# apple-swift-log
 
-[![](https://img.shields.io/badge/docc-read_documentation-blue)](https://swiftpackageindex.com/apple/swift-log/documentation)
-[![](https://img.shields.io/github/v/release/apple/swift-log)](https://github.com/apple/swift-log/releases)
-[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fapple%2Fswift-log%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/apple/swift-log)
-[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2Fapple%2Fswift-log%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/apple/swift-log)
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
-This repository contains a logging API implementation for Swift.
-SwiftLog provides a unified, performant, and ergonomic logging API that can be
-adopted by libraries and applications across the Swift ecosystem.
+A fork of `apple/swift-log`. Not affiliated with `apple`.
 
-- 📚 **Documentation** and **tutorials** are available on the [Swift Package Index](https://swiftpackageindex.com/apple/swift-log)
-- 🚀 **Contributions** are welcome, please see [CONTRIBUTING.md](CONTRIBUTING.md)
-- 🪪 **License** is Apache 2.0, repeated in [LICENSE.txt](LICENSE.txt)
-- 🔒 **Security** issues should be reported via the process in [Security](https://github.com/apple/swift-log?tab=security-ov-file)
-- 🔀 **Available Logging Backends**: SwiftLog is an API package - you'll want to
-choose from the many
-[community-maintained logging backends](#available-log-handler-backends) for production use
+The API of Apple's [swift-log](https://github.com/apple/swift-log) 1.18.0, over rule.codes' [log](https://github.com/rule-codes/log) and [lock](https://github.com/rule-codes/lock).
 
-## Quick Start
+Code that is written against Apple's library builds against this one when its manifest changes the lines below. The modules are still `Logging` and `InMemoryLogging`, and Apple's own tests pass against it, unchanged.
 
-The following snippet shows how to add SwiftLog to your Swift Package:
+| Apple's name | What gives it here |
+|---|---|
+| The order of `Logger.Level` | `Log.Level` of rule.codes' log. The names and their text are Apple's |
+| Whether two entries of `InMemoryLogHandler` hold the same error | `Log.Failure` of rule.codes' log: one type and one text |
+| What `LoggingSystem` and `InMemoryLogHandler` keep for all threads | `Lock` of rule.codes' lock, which holds the value it guards. Apple's package has a lock and a read-write lock of its own over the C library |
+| `Logger`, `LogHandler`, `LogEvent`, `Logger.MetadataValue` and its attributes, `Logger.MetadataProvider`, `withLogger` | Apple's code. `Log.Logger` and `Log.Handler` of rule.codes' log have another model: there the logger holds the least level and the metadata and a handler only takes records, and here the handler holds both; and `Log.Value` has no case for any `CustomStringConvertible` |
+| `StreamLogHandler`, `MultiplexLogHandler`, `SwiftLogNoOpLogHandler` | Apple's code. The line it writes, with the local time, and its use of the C library's `stdout` and `stderr`, which keep their order with `print`, are Apple's choices; `Log Stream` of rule.codes' log writes another line |
+| `Lock` | not public, and used by Apple's tests only |
 
 ```swift
-// swift-tools-version: 6.2.3
-import PackageDescription
+// Apple's package
+.package(url: "https://github.com/apple/swift-log", from: "1.18.0")
+.product(name: "Logging", package: "swift-log")
 
-let package = Package(
-    name: "YourApp",
-    dependencies: [
-        .package(url: "https://github.com/apple/swift-log", from: "1.6.0")
-    ],
-    targets: [
-        .target(
-            name: "YourApp",
-            dependencies: [
-                .product(name: "Logging", package: "swift-log")
-            ]
-        )
-    ]
-)
+// This fork
+.package(url: "https://github.com/rule-forks/apple-swift-log", branch: "main")
+.product(name: "Logging", package: "apple-swift-log")
 ```
 
-Then start logging:
+On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
 
 ```swift
-import Logging
-
-// Create a logger
-let logger = Logger(label: "com.example.YourApp")
-
-// Log at different levels
-logger.info("Application started")
-logger.warning("This is a warning")
-logger.error("Something went wrong", metadata: ["error": "\(error)"])
-
-// Add metadata for context
-var requestLogger = logger
-requestLogger[metadataKey: "request-id"] = "\(UUID())"
-requestLogger.info("Processing request")
+platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-## Available log handler backends
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/apple/swift-log`, the root package also sets a mirror, and SwiftPM fetches this fork in its place:
 
-The community has built numerous specialized logging backends.
+```sh
+swift package config set-mirror --original https://github.com/apple/swift-log --mirror https://github.com/rule-forks/apple-swift-log
+```
 
-A great way to discover available log backend implementations is searching the
-[Swift Package Index](https://swiftpackageindex.com/search?query=swift-log)
-for the `swift-log` keyword.
+A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes swift-service-lifecycle proved these lines on 24 December 2026: with the mirror it builds and runs, and without it SwiftPM refuses two packages with the same modules.
 
-## Building with CMake
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27. The code for Windows, Android, Musl and WebAssembly is Apple's and is not checked here.
 
-While Swift Package Manager (SPM) is the primary build system for development and testing, CMake build support is also available for integrated or mixed build environments if needed. Note that tests are not included in the CMake build, they are managed through Swift Package Manager with `swift test`.
+The traits are Apple's, and none is on by default: `MaxLogLevelDebug`, `MaxLogLevelInfo`, `MaxLogLevelNotice`, `MaxLogLevelWarning`, `MaxLogLevelError`, `MaxLogLevelCritical` and `MaxLogLevelNone` each compile out the levels below the one they name. Apple's tests are written for no trait: with one on they fail in Apple's package too.
 
+The fork's own tests, in `Fork Tests`, cover what Apple's tests do not reach: every ASCII character in a line, the order of each pair of levels, equal errors, typed errors through `withLogger`, and the providers of a multiplexed handler. They pass against Apple's 1.18.0 too.
+
+No rule.codes package depends on this one.
+
+## License
+
+This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, tests, documentation and the code marked above as Apple's are Apple's and the Swift Logging API project authors', under the Apache 2.0 licence in `LICENSE-APACHE`, with their notice in `NOTICE`. Each file that comes from the upstream keeps its header, and a changed one says so.
