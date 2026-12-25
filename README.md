@@ -1,4 +1,4 @@
-# apple-swift-log
+# swift-log
 
 Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
@@ -23,8 +23,8 @@ Code that is written against Apple's library builds against this one when its ma
 .product(name: "Logging", package: "swift-log")
 
 // This fork
-.package(url: "https://github.com/rule-forks/apple-swift-log", branch: "main")
-.product(name: "Logging", package: "apple-swift-log")
+.package(url: "https://github.com/rule-forks/swift-log", branch: "main")
+.product(name: "Logging", package: "swift-log")
 ```
 
 On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
@@ -33,14 +33,14 @@ On Apple platforms the manifest also declares at least version 27 for each platf
 platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. Where another dependency still takes `https://github.com/apple/swift-log`, the root package also sets a mirror, and SwiftPM fetches this fork in its place. SwiftPM reads the address with `.git` at its end as another one, and packages such as swift-service-lifecycle write it so; both lines cover both:
+SwiftPM names a package by the last part of its URL, which is the same for this fork and for Apple's package, so the `package:` names stay and only the URL changes. Where another dependency still takes `https://github.com/apple/swift-log`, the root package also sets a mirror, and SwiftPM fetches this fork in its place. SwiftPM reads the address with `.git` at its end as another one, so there is a line for each form:
 
 ```sh
-swift package config set-mirror --original https://github.com/apple/swift-log --mirror https://github.com/rule-forks/apple-swift-log
-swift package config set-mirror --original https://github.com/apple/swift-log.git --mirror https://github.com/rule-forks/apple-swift-log
+swift package config set-mirror --original https://github.com/apple/swift-log --mirror https://github.com/rule-forks/swift-log
+swift package config set-mirror --original https://github.com/apple/swift-log.git --mirror https://github.com/rule-forks/swift-log
 ```
 
-A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes swift-service-lifecycle proved these lines on 24 December 2026: with both lines it builds and writes the same log as with Apple's package, and without them SwiftPM refuses two packages with the same modules.
+A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.4 that also takes swift-service-lifecycle 2.13.0 proved these lines on 25 December 2026: with both mirrors it builds and writes its log. Without them it builds with this fork as well, but SwiftPM warns that two addresses give one package name and that a later version will refuse this.
 
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27. The code for Windows, Android, Musl and WebAssembly is Apple's and is not checked here.
 

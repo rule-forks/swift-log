@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "apple-swift-log",
+    name: "swift-log",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
