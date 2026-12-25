@@ -26,6 +26,8 @@ public struct LogEvent: Sendable {
     @usableFromInline
     internal var _source: String?
 
+    // swift-linter:disable:next raw concept
+    // REASON: the upstream's public property, a `#file` text that handlers print; a fork keeps its type.
     public var file: String
 
     public var function: String
