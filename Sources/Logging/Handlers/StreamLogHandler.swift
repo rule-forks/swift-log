@@ -204,6 +204,7 @@ extension StreamLogHandler {
     }
 
     private static func sanitize(_ string: String, escapeWhitespace: Bool) -> String {
+        guard string.utf8.contains(where: { $0 < 0x20 || $0 == 0x7F }) else { return string }
         var bytes: [UInt8] = []
         bytes.reserveCapacity(string.utf8.count)
         for byte in string.utf8 {
@@ -274,7 +275,7 @@ extension StreamLogHandler {
     }
 
     private static func text(_ characters: ArraySlice<CChar>) -> String {
-        String(decoding: characters.lazy.map(UInt8.init(truncatingIfNeeded:)), as: UTF8.self)
+        characters.withUnsafeBytes { bytes in unsafe String(decoding: bytes, as: UTF8.self) }
     }
 
     internal static func zeroPadded(_ milliseconds: Int) -> String {
